@@ -34,4 +34,8 @@ struct Mesh {
 	AllocatedBuffer _vertexBuffer;
 
 	bool load_mesh_from_file(const char* file);
+
+
+	void generate_square_mesh();
+	void generate_cube_mesh();
 };

@@ -27,7 +27,6 @@ struct DeletionQueue
 
 		deletors.clear();
 	}
-
 };
 
 class VulkanEngine {
@@ -93,6 +92,11 @@ public:
 	VmaAllocator _allocator; //vma allocator by AMD
 
 	DeletionQueue _mainDeletionQueue;
+
+	VkImageView _depthImageView;
+	AllocatedImage _depthImage;
+
+	VkFormat _depthFormat;
 
 	int _selectedShader{ 0 };
 

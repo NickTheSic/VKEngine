@@ -239,8 +239,11 @@ void VulkanEngine::run()
 						_selectedShader = 0;
 
 					break;
-				default:
+				case SDLK_ESCAPE:
 					bQuit = true;
+				default:
+					//do nothing
+					break;
 				}//end switch e.key.keysym.sym
 			} //end if e.type == SDL_KEYDOWN
 		}
@@ -675,6 +678,7 @@ void VulkanEngine::load_meshes()
 	//we don't care about the vertex normals
 
 	_monkeyMesh.load_mesh_from_file(Utils::GetDataFilePath("Example/monkey_smooth.obj").c_str());
+	//_monkeyMesh.generate_cube_mesh();
 
 	upload_mesh(_triangleMesh);
 	upload_mesh(_monkeyMesh);

@@ -117,3 +117,82 @@ bool Mesh::load_mesh_from_file(const char* file)
 
 	return true;
 }
+
+void Mesh::generate_square_mesh()
+{
+	_vertices.resize(6);
+
+	_vertices[0].position = { 0.5f,0.5f,0.f };
+	_vertices[1].position = { -0.5f,0.5f,0.f };
+	_vertices[2].position = { -0.5f,-0.5f,0.f };
+
+	_vertices[3].position = { -0.5f,-0.5f,0.f };
+	_vertices[4].position = { 0.5f,-0.5f,0.f };
+	_vertices[5].position = { 0.5f,0.5f,0.f };
+
+
+	//Set the color to the same
+	for (Vertex& v : _vertices)
+	{
+		v.color = { 1.f,0.f,0.f };
+	}
+
+}
+
+void Mesh::generate_cube_mesh()
+{
+	_vertices.resize(24);
+	//face 1
+	_vertices[0].position = {  0.5f, 0.5f, 0.5f };
+	_vertices[1].position = { -0.5f, 0.5f, 0.5f };
+	_vertices[2].position = { -0.5f,-0.5f, 0.5f };
+
+	_vertices[3].position = { -0.5f,-0.5f,  0.5f };
+	_vertices[4].position = {  0.5f, -0.5f, 0.5f };
+	_vertices[5].position = {  0.5f,  0.5f, 0.5f };
+
+	//face 2
+	_vertices[6].position = { 0.5f, 0.5f,  -0.5f };
+	_vertices[7].position = { -0.5f, 0.5f, -0.5f };
+	_vertices[8].position = { -0.5f,-0.5f, -0.5f };
+
+	_vertices[9].position = { -0.5f,-0.5f,  -0.5f };
+	_vertices[10].position = { 0.5f, -0.5f, -0.5f };
+	_vertices[11].position = { 0.5f,  0.5f, -0.5f };
+
+	//face 3
+	_vertices[12].position = { 0.5f,  0.5f,  0.5f };
+	_vertices[13].position = { 0.5f, - 0.5f,  0.5f };
+	_vertices[14].position = { 0.5f, -0.5f, -0.5f};
+
+	_vertices[15].position = { 0.5f, - 0.5f, -0.5f };
+	_vertices[16].position = { 0.5f, 0.5f, -0.5f };
+	_vertices[17].position = { 0.5f, 0.5f,  0.5f   };
+
+	//face 4
+	_vertices[18].position = { -0.5f,  0.5f,  0.5f };
+	_vertices[19].position = { -0.5f, -0.5f,  0.5f };
+	_vertices[20].position = { -0.5f, -0.5f, -0.5f };
+
+	_vertices[21].position = { -0.5f, -0.5f, -0.5f };
+	_vertices[22].position = { -0.5f, 0.5f, -0.5f };
+	_vertices[23].position = { -0.5f, 0.5f,  0.5f };
+
+	glm::vec3 colors[4] = {
+		{1.f,0.f,0.f},
+		{1.f,1.f,0.f},
+		{0.f,1.f,0.f},
+		{0.f,1.f,1.f},
+	};
+	//Set the color to the same
+	for (size_t f = 0; f < _vertices.size(); f+= 6)
+	{
+		_vertices[f + 0].color = colors[f/6];
+		_vertices[f + 1].color = colors[f/6];
+		_vertices[f + 2].color = colors[f/6];
+		_vertices[f + 3].color = colors[f/6];
+		_vertices[f + 4].color = colors[f/6];
+		_vertices[f + 5].color = colors[f/6];
+	}
+
+}
