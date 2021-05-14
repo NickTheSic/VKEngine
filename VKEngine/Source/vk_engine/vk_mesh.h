@@ -32,4 +32,6 @@ struct Mesh {
 	std::vector<Vertex> _vertices;
 
 	AllocatedBuffer _vertexBuffer;
+
+	bool load_mesh_from_file(const char* file);
 };

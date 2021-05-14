@@ -26,7 +26,8 @@ project "VKEngine"
     language    "C++"
     debugdir    "VKEngine"
     dependson {
-        "vkbootstrap"
+        "vkbootstrap",
+        "tinyobjloader",
     }
 
     includedirs {
@@ -37,6 +38,7 @@ project "VKEngine"
         "ThirdParty/vk-bootstrap",
         "ThirdParty/vma",
         "ThirdParty/stb_image",
+        "ThirdParty/tinyobjloader",
     }
 
     files {
@@ -45,13 +47,14 @@ project "VKEngine"
     }
 
     targetdir (WorkingDirectory.."/bin/" ..outputdir.. "/%{prj.name}")
-    objdir  (WorkingDirectory.."/bin-obj/" ..outputdir)
+    objdir  (WorkingDirectory.."/bin-obj/")
 
     links {
         os.getenv("VULKAN_SDK") .. "/lib/vulkan-1",
         os.getenv("VULKAN_SDK") .. "/Third-Party/Bin/SDL2",
         os.getenv("VULKAN_SDK") .. "/Third-Party/Bin/SDL2main",
         (WorkingDirectory.."/bin/" ..outputdir.."/vkbootstrap"),
+        (WorkingDirectory.."/bin/" ..outputdir.."/tinyobjloader"),
     }
 
     postbuildcommands{
@@ -69,6 +72,10 @@ project "VKEngine"
     filter "configurations:Release"
       defines { "NDEBUG" }
       optimize "On"
+
+    postbuildcommands{
+        ("{COPY} %{prj.location}../VKEngine/Data %{prj.location}bin/"..outputdir.."/%{prj.name}/Data")
+    }
 
 
 ---------------------------------------------------- Project Configuration files
@@ -88,6 +95,9 @@ project "Shaders"
     location (WorkingDirectory)
     kind "Utility"
 
+    targetdir (WorkingDirectory.."/bin/" ..outputdir)
+    objdir  (WorkingDirectory.."/bin-obj/")
+
     files{
         "VKEngine/Data/Shaders/**.vert",
         "VKEngine/Data/Shaders/**.frag",
@@ -103,7 +113,7 @@ project "vkbootstrap"
     language "C++"
 
     targetdir (WorkingDirectory.."/bin/" ..outputdir)
-    objdir  (WorkingDirectory.."/bin-obj/" ..outputdir)
+    objdir  (WorkingDirectory.."/bin-obj/")
 
     files{
         "ThirdParty/vk-bootstrap/**.*",
@@ -111,6 +121,27 @@ project "vkbootstrap"
 
     includedirs{
         os.getenv("VULKAN_SDK").. "/Include",
+    }
+
+    filter "configurations:Debug"
+        defines { "DEBUG" }
+        symbols "On"
+
+    filter "configurations:Release"
+        defines { "NDEBUG" }
+        optimize "On"
+
+---------------------------------------------- A Project for tinyobjloader to build a static lib
+project "tinyobjloader"
+    location (WorkingDirectory)
+    kind "StaticLib"
+    language "C"
+
+    targetdir (WorkingDirectory.."/bin/"..outputdir)
+    objdir (WorkingDirectory.."/bin-obj/")
+
+    files{
+        "ThirdParty/tinyobjloader/**.*"
     }
 
     filter "configurations:Debug"

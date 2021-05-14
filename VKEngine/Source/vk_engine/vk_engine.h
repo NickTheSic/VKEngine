@@ -88,6 +88,8 @@ public:
 	VkPipeline _meshPipeline;
 	Mesh _triangleMesh;
 
+	Mesh _monkeyMesh;
+
 	VmaAllocator _allocator; //vma allocator by AMD
 
 	DeletionQueue _mainDeletionQueue;
