@@ -107,23 +107,20 @@ void VulkanEngine::draw()
 
 	//make a clear color that will flash
 	VkClearValue  clearValue;
-	float flash = abs(sin(_frameNumber / 180.f));
+	float flash = abs(sin(_frameNumber / 120.f));
 	clearValue.color = { {0.f,0.f,flash, 1.f } };
+
+	VkClearValue depthClear;
+	depthClear.depthStencil.depth = 1.0f;
 
 	//start the main render pass
 	//we will use the clear color from above and the framebuffer index
-	VkRenderPassBeginInfo rpInfo = {};
-	rpInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	rpInfo.pNext = nullptr;
-
-	rpInfo.renderPass = _renderPass;
-	rpInfo.renderArea.offset = { 0,0 };
-	rpInfo.renderArea.extent = _windowExtent;
-	rpInfo.framebuffer = _framebuffers[swapchainImageIndex];
+	VkRenderPassBeginInfo rpInfo = vkinit::render_pass_begin_info(_renderPass, _windowExtent, _framebuffers[swapchainImageIndex]);
 
 	//connect clear values
-	rpInfo.clearValueCount = 1;
-	rpInfo.pClearValues = &clearValue;
+	rpInfo.clearValueCount = 2;
+	VkClearValue clearValues[] = { clearValue, depthClear };
+	rpInfo.pClearValues = &clearValues[0];
 
 
 	//
@@ -380,7 +377,15 @@ void VulkanEngine::init_swapchain()
 	dimg_allocinfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
 	dimg_allocinfo.requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
+	vmaCreateImage(_allocator, &dimg_info, &dimg_allocinfo, &_depthImage._image, &_depthImage._allocation, nullptr);
+
+	VkImageViewCreateInfo dimg_viewinfo = vkinit::image_view_create_info(_depthFormat, _depthImage._image, VK_IMAGE_ASPECT_DEPTH_BIT);
+
+	VK_CHECK(vkCreateImageView(_Device, &dimg_viewinfo, nullptr, &_depthImageView));
+
 	_mainDeletionQueue.push_function([=](){
+		vkDestroyImageView(_Device, _depthImageView, nullptr);
+		vmaDestroyImage(_allocator, _depthImage._image, _depthImage._allocation);
 		vkDestroySwapchainKHR(_Device, _Swapchain, nullptr);
 	});
 }
@@ -439,18 +444,37 @@ void VulkanEngine::init_default_renderpass()
 	color_attachment_reference.attachment = 0;
 	color_attachment_reference.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
+	//Depth attachment setup
+	VkAttachmentDescription depth_attachment = {};
+	depth_attachment.flags = 0;
+	depth_attachment.format = _depthFormat;
+	depth_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+	depth_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+	depth_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	depth_attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+	depth_attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+	depth_attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	depth_attachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+	VkAttachmentReference depth_ref = {};
+	depth_ref.attachment = 1;
+	depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
 	//create 1 subpass
 	VkSubpassDescription subpass = {};
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
 	subpass.colorAttachmentCount = 1;
 	subpass.pColorAttachments = &color_attachment_reference;
+	subpass.pDepthStencilAttachment = &depth_ref;
 
+
+	VkAttachmentDescription attachments[2] = { color_attachment, depth_attachment };
 
 	VkRenderPassCreateInfo renderpassinfo = {};
 	renderpassinfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
 	//connect the color attachment
-	renderpassinfo.attachmentCount = 1;
-	renderpassinfo.pAttachments = &color_attachment;
+	renderpassinfo.attachmentCount = 2;
+	renderpassinfo.pAttachments = &attachments[0];
 	//connect the subpass
 	renderpassinfo.subpassCount = 1;
 	renderpassinfo.pSubpasses = &subpass;
@@ -469,7 +493,6 @@ void VulkanEngine::init_framebuffers()
 	fb_info.pNext = nullptr;
 
 	fb_info.renderPass = _renderPass;
-	fb_info.attachmentCount = 1;
 	fb_info.width = _windowExtent.width;
 	fb_info.height = _windowExtent.height;
 	fb_info.layers = 1;
@@ -479,7 +502,12 @@ void VulkanEngine::init_framebuffers()
 
 	for (uint32_t i{ 0 }; i < swapchain_imagecount; i++)
 	{
-		fb_info.pAttachments = &_swapchainImageViews[i];
+		VkImageView attachments[2];
+		attachments[0] = _swapchainImageViews[i];
+		attachments[1] = _depthImageView;
+
+		fb_info.pAttachments = attachments;
+		fb_info.attachmentCount = 2;
 		VK_CHECK(vkCreateFramebuffer(_Device, &fb_info, nullptr, &_framebuffers[i]));
 
 		_mainDeletionQueue.push_function([=]() {
@@ -649,6 +677,8 @@ void VulkanEngine::init_pipelines()
 		vkinit::pipeline_shader_stage_create_info(VK_SHADER_STAGE_FRAGMENT_BIT, colorTriangleFragShader));
 
 	pipelineBuilder._pipelineLayout = _meshPipelineLayout;
+
+	pipelineBuilder._depthStencil = vkinit::depth_stencil_create_info(true, true, VK_COMPARE_OP_LESS_OR_EQUAL);
 
 	_meshPipeline = pipelineBuilder.build_pipeline(_Device, _renderPass);
 

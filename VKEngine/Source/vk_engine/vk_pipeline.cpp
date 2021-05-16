@@ -44,7 +44,7 @@ VkPipeline PipelineBuilder::build_pipeline(VkDevice device, VkRenderPass pass)
 	graphicsCreateInfo.renderPass = pass;
 	graphicsCreateInfo.subpass = 0;
 	graphicsCreateInfo.basePipelineHandle = VK_NULL_HANDLE;
-
+	graphicsCreateInfo.pDepthStencilState = &_depthStencil;
 
 	//easy to error out so we don't use the VK_CHECK
 	VkPipeline newPipeline;
