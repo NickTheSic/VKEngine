@@ -118,7 +118,7 @@ bool Mesh::load_mesh_from_file(const char* file)
 	return true;
 }
 
-void Mesh::generate_square_mesh()
+void Mesh::generate_square_mesh(glm::vec3 color /*= { 1.f,1.f,1.f }*/)
 {
 	_vertices.resize(6);
 
@@ -130,13 +130,49 @@ void Mesh::generate_square_mesh()
 	_vertices[4].position = { 0.5f,-0.5f,0.f };
 	_vertices[5].position = { 0.5f,0.5f,0.f };
 
+	//Set the color to the same
+	for (Vertex& v : _vertices)
+	{
+		v.color = color;
+	}
+}
+
+void Mesh::generate_square_mesh(float size, glm::vec3 color /*= { 1.f,1.f,1.f }*/)
+{
+	_vertices.resize(6);
+
+	_vertices[0].position = {  size,  size, 0.f };
+	_vertices[1].position = { -size,  size, 0.f };
+	_vertices[2].position = { -size, -size, 0.f };
+									 
+	_vertices[3].position = { -size, -size, 0.f };
+	_vertices[4].position = {  size, -size, 0.f };
+	_vertices[5].position = {  size,  size, 0.f };
 
 	//Set the color to the same
 	for (Vertex& v : _vertices)
 	{
-		v.color = { 1.f,0.f,0.f };
+		v.color = color;
 	}
+}
 
+void Mesh::generate_square_mesh(float w, float h, glm::vec3 color /*= { 1.f,1.f,1.f }*/)
+{
+	_vertices.resize(6);
+
+	_vertices[0].position = {  w, h, 0.f };
+	_vertices[1].position = { -w, h, 0.f };
+	_vertices[2].position = { -w,-h, 0.f };
+							   	  	 
+	_vertices[3].position = { -w,-h, 0.f };
+	_vertices[4].position = {  w,-h, 0.f };
+	_vertices[5].position = {  w, h, 0.f };
+
+	//Set the color to the same
+	for (Vertex& v : _vertices)
+	{
+		v.color = color;
+	}
 }
 
 void Mesh::generate_cube_mesh()
@@ -187,12 +223,12 @@ void Mesh::generate_cube_mesh()
 	//Set the color to the same
 	for (size_t f = 0; f < _vertices.size(); f+= 6)
 	{
-		_vertices[f + 0].color = colors[f/6];
-		_vertices[f + 1].color = colors[f/6];
-		_vertices[f + 2].color = colors[f/6];
-		_vertices[f + 3].color = colors[f/6];
-		_vertices[f + 4].color = colors[f/6];
-		_vertices[f + 5].color = colors[f/6];
+		int col_idx = f / 6;
+		_vertices[f + 0].color = colors[col_idx];
+		_vertices[f + 1].color = colors[col_idx];
+		_vertices[f + 2].color = colors[col_idx];
+		_vertices[f + 3].color = colors[col_idx];
+		_vertices[f + 4].color = colors[col_idx];
+		_vertices[f + 5].color = colors[col_idx];
 	}
-
 }

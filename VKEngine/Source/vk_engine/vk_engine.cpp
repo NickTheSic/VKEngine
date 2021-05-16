@@ -362,6 +362,24 @@ void VulkanEngine::init_swapchain()
 
 	_SwapchainImageFormat = vkbSwapchain.image_format;
 
+	//create the depth buffer here
+	VkExtent3D depthImageExtent = {
+		_windowExtent.width,
+		_windowExtent.height,
+		1
+	};
+	
+	//hardcoding the depth format to 32 bit float
+	_depthFormat = VK_FORMAT_D32_SFLOAT;
+
+	//the depth image will be an image with the format we selected and Depth Attachment usage flag
+	VkImageCreateInfo dimg_info = vkinit::image_create_info(_depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depthImageExtent);
+
+	//
+	VmaAllocationCreateInfo dimg_allocinfo = {};
+	dimg_allocinfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
+	dimg_allocinfo.requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+
 	_mainDeletionQueue.push_function([=](){
 		vkDestroySwapchainKHR(_Device, _Swapchain, nullptr);
 	});
@@ -679,6 +697,7 @@ void VulkanEngine::load_meshes()
 
 	_monkeyMesh.load_mesh_from_file(Utils::GetDataFilePath("Example/monkey_smooth.obj").c_str());
 	//_monkeyMesh.generate_cube_mesh();
+	//_monkeyMesh.generate_square_mesh(2.0f, 0.2f);
 
 	upload_mesh(_triangleMesh);
 	upload_mesh(_monkeyMesh);

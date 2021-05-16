@@ -36,6 +36,9 @@ struct Mesh {
 	bool load_mesh_from_file(const char* file);
 
 
-	void generate_square_mesh();
+	void generate_square_mesh(glm::vec3 color = {1.f,1.f,1.f});
+	void generate_square_mesh(float size, glm::vec3 color = { 1.f,1.f,1.f });
+	void generate_square_mesh(float w, float h, glm::vec3 color = { 1.f,1.f,1.f });
+
 	void generate_cube_mesh();
 };

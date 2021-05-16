@@ -15,6 +15,7 @@ workspace "VKEngine"
 
         defines{
             "WIN32",
+            "WIN64",
             "_WINDOWS",
         }
 
