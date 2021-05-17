@@ -4,12 +4,10 @@
 #include <vector>
 #include <glm/glm.hpp>
 
-
 struct MeshPushConstants {
 	glm::vec4 data;
 	glm::mat4 render_matrix;
 };
-
 
 struct VertexInputDescription {
 	std::vector<VkVertexInputAttributeDescription> attributes;
@@ -18,7 +16,6 @@ struct VertexInputDescription {
 	VkPipelineVertexInputStateCreateFlags flags = 0;
 };
 
-
 struct Vertex {
 	glm::vec3 position;
 	glm::vec3 normal;
@@ -26,7 +23,6 @@ struct Vertex {
 
 	static VertexInputDescription get_vertex_description();
 };
-
 
 struct Mesh {
 	std::vector<Vertex> _vertices;

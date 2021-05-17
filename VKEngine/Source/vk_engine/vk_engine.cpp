@@ -81,70 +81,61 @@ void VulkanEngine::cleanup()
 
 void VulkanEngine::draw()
 {
-	//wait until the GPU renders the last frame.  1s timeout
+	//wait until the gpu has finished rendering the last frame. Timeout of 1 second
 	VK_CHECK(vkWaitForFences(_Device, 1, &_renderFence, true, 1000000000));
 	VK_CHECK(vkResetFences(_Device, 1, &_renderFence));
 
-	//request image from the swap chain
+	//now that we are sure that the commands finished executing, we can safely reset the command buffer to begin recording again.
+	VK_CHECK(vkResetCommandBuffer(_mainCommandBuffer, 0));
+
+	//request image from the swapchain
 	uint32_t swapchainImageIndex;
 	VK_CHECK(vkAcquireNextImageKHR(_Device, _Swapchain, 1000000000, _presentSemaphore, nullptr, &swapchainImageIndex));
-
-	VK_CHECK(vkResetCommandBuffer(_mainCommandBuffer, 0));
-	
 
 	//naming it cmd for shorter writing
 	VkCommandBuffer cmd = _mainCommandBuffer;
 
-	VkCommandBufferBeginInfo cmdBeginInfo = {};
-	cmdBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-	cmdBeginInfo.pNext = nullptr;
-
-	cmdBeginInfo.pInheritanceInfo = nullptr;
-	cmdBeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+	//begin the command buffer recording. We will use this command buffer exactly once, so we want to let vulkan know that
+	VkCommandBufferBeginInfo cmdBeginInfo = vkinit::command_buffer_begin_info(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
 
 	VK_CHECK(vkBeginCommandBuffer(cmd, &cmdBeginInfo));
 
-
-	//make a clear color that will flash
-	VkClearValue  clearValue;
+	//make a clear-color from frame number. This will flash with a 120 frame period.
+	VkClearValue clearValue;
 	float flash = abs(sin(_frameNumber / 120.f));
-	clearValue.color = { {0.f,0.f,flash, 1.f } };
+	clearValue.color = { { 0.0f, 0.0f, flash, 1.0f } };
 
+	//clear depth at 1
 	VkClearValue depthClear;
-	depthClear.depthStencil.depth = 1.0f;
+	depthClear.depthStencil.depth = 1.f;
 
-	//start the main render pass
-	//we will use the clear color from above and the framebuffer index
-	VkRenderPassBeginInfo rpInfo = vkinit::render_pass_begin_info(_renderPass, _windowExtent, _framebuffers[swapchainImageIndex]);
+	//start the main renderpass. 
+	//We will use the clear color from above, and the framebuffer of the index the swapchain gave us
+	VkRenderPassBeginInfo rpInfo = vkinit::renderpass_begin_info(_renderPass, _windowExtent, _framebuffers[swapchainImageIndex]);
 
 	//connect clear values
 	rpInfo.clearValueCount = 2;
+
 	VkClearValue clearValues[] = { clearValue, depthClear };
+
 	rpInfo.pClearValues = &clearValues[0];
-
-
-	//
-	//DRAW CODE STARTS BELOW
-	//
 
 	vkCmdBeginRenderPass(cmd, &rpInfo, VK_SUBPASS_CONTENTS_INLINE);
 
-	//Draw commands here
-	
+
 	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _meshPipeline);
-	
+
+	//bind the mesh vertex buffer with offset 0
 	VkDeviceSize offset = 0;
 	vkCmdBindVertexBuffers(cmd, 0, 1, &_monkeyMesh._vertexBuffer._buffer, &offset);
-	
+
 	//make a model view matrix for rendering the object
 	//camera position
 	glm::vec3 camPos = { 0.f,0.f,-2.f };
+
 	glm::mat4 view = glm::translate(glm::mat4(1.f), camPos);
 	//camera projection
-	glm::mat4 projection = glm::perspective(glm::radians(70.f), 
-		(float)_windowExtent.width / (float)_windowExtent.height, 
-		0.1f, 200.0f);
-
+	glm::mat4 projection = glm::perspective(glm::radians(70.f), 1700.f / 900.f, 0.1f, 200.0f);
 	projection[1][1] *= -1;
 	//model rotation
 	glm::mat4 model = glm::rotate(glm::mat4{ 1.0f }, glm::radians(_frameNumber * 0.4f), glm::vec3(0, 1, 0));
@@ -155,48 +146,43 @@ void VulkanEngine::draw()
 	MeshPushConstants constants;
 	constants.render_matrix = mesh_matrix;
 
-	//upload the matrix to the GPU via pushconstants
+	//upload the matrix to the gpu via pushconstants
 	vkCmdPushConstants(cmd, _meshPipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(MeshPushConstants), &constants);
 
-	//we can now draw
+
+
+	//we can now draw the mesh
 	vkCmdDraw(cmd, _monkeyMesh._vertices.size(), 1, 0, 0);
 
-
+	//finalize the render pass
 	vkCmdEndRenderPass(cmd);
+	//finalize the command buffer (we can no longer add commands, but it can now be executed)
 	VK_CHECK(vkEndCommandBuffer(cmd));
 
-	//
-	//DRAW CODE ENDS ABOVE
-	//
+	//prepare the submission to the queue. 
+	//we want to wait on the _presentSemaphore, as that semaphore is signaled when the swapchain is ready
+	//we will signal the _renderSemaphore, to signal that rendering has finished
 
-
-	//prepare the submission to the queue
-	//we want to wait on the _presentSemaphore as that is signaled when the swapchain is ready
-	//we signalm the _renderSemaphore to signal the rendering is finished
-	VkSubmitInfo submitInfo = {};
-	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submitInfo.pNext = nullptr;
-
+	VkSubmitInfo submit = vkinit::submit_info(&cmd);
 	VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 
-	submitInfo.pWaitDstStageMask = &waitStage;
-	submitInfo.waitSemaphoreCount = 1;
-	submitInfo.pWaitSemaphores = &_presentSemaphore;
+	submit.pWaitDstStageMask = &waitStage;
 
-	submitInfo.signalSemaphoreCount = 1;
-	submitInfo.pSignalSemaphores = &_renderSemaphore;
+	submit.waitSemaphoreCount = 1;
+	submit.pWaitSemaphores = &_presentSemaphore;
 
-	submitInfo.commandBufferCount = 1;
-	submitInfo.pCommandBuffers = &cmd;
+	submit.signalSemaphoreCount = 1;
+	submit.pSignalSemaphores = &_renderSemaphore;
 
-	VK_CHECK(vkQueueSubmit(_graphicsQueue, 1, &submitInfo, _renderFence));
+	//submit command buffer to the queue and execute it.
+	// _renderFence will now block until the graphic commands finish execution
+	VK_CHECK(vkQueueSubmit(_graphicsQueue, 1, &submit, _renderFence));
 
-	//this will put the image we just rendered on to the visible window
-	//we want to wait for the _renderSemaphore
-	//as it is needed to wait for the image to render before displaying it
-	VkPresentInfoKHR presentInfo = {};
-	presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-	presentInfo.pNext = nullptr;
+	//prepare present
+	// this will put the image we just rendered to into the visible window.
+	// we want to wait on the _renderSemaphore for that, 
+	// as its necessary that drawing commands have finished before the image is displayed to the user
+	VkPresentInfoKHR presentInfo = vkinit::present_info();
 
 	presentInfo.pSwapchains = &_Swapchain;
 	presentInfo.swapchainCount = 1;
@@ -205,8 +191,10 @@ void VulkanEngine::draw()
 	presentInfo.waitSemaphoreCount = 1;
 
 	presentInfo.pImageIndices = &swapchainImageIndex;
+
 	VK_CHECK(vkQueuePresentKHR(_graphicsQueue, &presentInfo));
 
+	//increase the number of frames drawn
 	_frameNumber++;
 }
 
@@ -359,34 +347,41 @@ void VulkanEngine::init_swapchain()
 
 	_SwapchainImageFormat = vkbSwapchain.image_format;
 
+	_mainDeletionQueue.push_function([=]() {
+		vkDestroySwapchainKHR(_Device, _Swapchain, nullptr);
+	});
+
+
 	//create the depth buffer here
 	VkExtent3D depthImageExtent = {
 		_windowExtent.width,
 		_windowExtent.height,
 		1
 	};
-	
+
 	//hardcoding the depth format to 32 bit float
 	_depthFormat = VK_FORMAT_D32_SFLOAT;
 
-	//the depth image will be an image with the format we selected and Depth Attachment usage flag
+	//the depth image will be a image with the format we selected and Depth Attachment usage flag
 	VkImageCreateInfo dimg_info = vkinit::image_create_info(_depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depthImageExtent);
 
-	//
+	//for the depth image, we want to allocate it from gpu local memory
 	VmaAllocationCreateInfo dimg_allocinfo = {};
 	dimg_allocinfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
 	dimg_allocinfo.requiredFlags = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
+	//allocate and create the image
 	vmaCreateImage(_allocator, &dimg_info, &dimg_allocinfo, &_depthImage._image, &_depthImage._allocation, nullptr);
 
-	VkImageViewCreateInfo dimg_viewinfo = vkinit::image_view_create_info(_depthFormat, _depthImage._image, VK_IMAGE_ASPECT_DEPTH_BIT);
+	//build a image-view for the depth image to use for rendering
+	VkImageViewCreateInfo dview_info = vkinit::imageview_create_info(_depthFormat, _depthImage._image, VK_IMAGE_ASPECT_DEPTH_BIT);;
 
-	VK_CHECK(vkCreateImageView(_Device, &dimg_viewinfo, nullptr, &_depthImageView));
+	VK_CHECK(vkCreateImageView(_Device, &dview_info, nullptr, &_depthImageView));
 
-	_mainDeletionQueue.push_function([=](){
+	//add to deletion queues
+	_mainDeletionQueue.push_function([=]() {
 		vkDestroyImageView(_Device, _depthImageView, nullptr);
 		vmaDestroyImage(_allocator, _depthImage._image, _depthImage._allocation);
-		vkDestroySwapchainKHR(_Device, _Swapchain, nullptr);
 	});
 }
 
@@ -419,33 +414,28 @@ void VulkanEngine::init_commands()
 
 void VulkanEngine::init_default_renderpass()
 {
-	//the render pass will use this attachment
+	//we define an attachment description for our main color image
+	//the attachment is loaded as "clear" when renderpass start
+	//the attachment is stored when renderpass ends
+	//the attachment layout starts as "undefined", and transitions to "Present" so its possible to display it
+	//we dont care about stencil, and dont use multisampling
+
 	VkAttachmentDescription color_attachment = {};
-	//the attachment will have the format needed by the swap chain
 	color_attachment.format = _SwapchainImageFormat;
-	//1 sample we won't be doing msaa
 	color_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-	//
 	color_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	//we keep attachment stored when render pass ends
 	color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-	//we don't care about stencil
 	color_attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	color_attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-
-	//we don't know or care about the starting layout of the attachment
 	color_attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	//after the renderpass ends, the image has to be ready
 	color_attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
+	VkAttachmentReference color_attachment_ref = {};
+	color_attachment_ref.attachment = 0;
+	color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
-	VkAttachmentReference color_attachment_reference = {};
-	//
-	color_attachment_reference.attachment = 0;
-	color_attachment_reference.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-	//Depth attachment setup
 	VkAttachmentDescription depth_attachment = {};
+	// Depth attachment
 	depth_attachment.flags = 0;
 	depth_attachment.format = _depthFormat;
 	depth_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -456,30 +446,43 @@ void VulkanEngine::init_default_renderpass()
 	depth_attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	depth_attachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
-	VkAttachmentReference depth_ref = {};
-	depth_ref.attachment = 1;
-	depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	VkAttachmentReference depth_attachment_ref = {};
+	depth_attachment_ref.attachment = 1;
+	depth_attachment_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
-	//create 1 subpass
+	//we are going to create 1 subpass, which is the minimum you can do
 	VkSubpassDescription subpass = {};
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
 	subpass.colorAttachmentCount = 1;
-	subpass.pColorAttachments = &color_attachment_reference;
-	subpass.pDepthStencilAttachment = &depth_ref;
+	subpass.pColorAttachments = &color_attachment_ref;
+	//hook the depth attachment into the subpass
+	subpass.pDepthStencilAttachment = &depth_attachment_ref;
+
+	//1 dependency, which is from "outside" into the subpass. And we can read or write color
+	VkSubpassDependency dependency = {};
+	dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+	dependency.dstSubpass = 0;
+	dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	dependency.srcAccessMask = 0;
+	dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 
 
-	VkAttachmentDescription attachments[2] = { color_attachment, depth_attachment };
+	//array of 2 attachments, one for the color, and other for depth
+	VkAttachmentDescription attachments[2] = { color_attachment,depth_attachment };
 
-	VkRenderPassCreateInfo renderpassinfo = {};
-	renderpassinfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-	//connect the color attachment
-	renderpassinfo.attachmentCount = 2;
-	renderpassinfo.pAttachments = &attachments[0];
-	//connect the subpass
-	renderpassinfo.subpassCount = 1;
-	renderpassinfo.pSubpasses = &subpass;
+	VkRenderPassCreateInfo render_pass_info = {};
+	render_pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+	//2 attachments from said array
+	render_pass_info.attachmentCount = 2;
+	render_pass_info.pAttachments = &attachments[0];
+	render_pass_info.subpassCount = 1;
+	render_pass_info.pSubpasses = &subpass;
+	render_pass_info.dependencyCount = 1;
+	render_pass_info.pDependencies = &dependency;
 
-	VK_CHECK(vkCreateRenderPass(_Device, &renderpassinfo, nullptr, &_renderPass));
+	VK_CHECK(vkCreateRenderPass(_Device, &render_pass_info, nullptr, &_renderPass));
+
 
 	_mainDeletionQueue.push_function([=]() {
 		vkDestroyRenderPass(_Device, _renderPass, nullptr);
@@ -488,20 +491,14 @@ void VulkanEngine::init_default_renderpass()
 
 void VulkanEngine::init_framebuffers()
 {
-	VkFramebufferCreateInfo fb_info = {};
-	fb_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-	fb_info.pNext = nullptr;
-
-	fb_info.renderPass = _renderPass;
-	fb_info.width = _windowExtent.width;
-	fb_info.height = _windowExtent.height;
-	fb_info.layers = 1;
+	//create the framebuffers for the swapchain images. This will connect the render-pass to the images for rendering
+	VkFramebufferCreateInfo fb_info = vkinit::framebuffer_create_info(_renderPass, _windowExtent);
 
 	const uint32_t swapchain_imagecount = _swapchainImages.size();
 	_framebuffers = std::vector<VkFramebuffer>(swapchain_imagecount);
 
-	for (uint32_t i{ 0 }; i < swapchain_imagecount; i++)
-	{
+	for (int i = 0; i < swapchain_imagecount; i++) {
+
 		VkImageView attachments[2];
 		attachments[0] = _swapchainImageViews[i];
 		attachments[1] = _depthImageView;
@@ -556,30 +553,6 @@ void VulkanEngine::init_pipelines()
 		std::cout << "Loaded the color triangle fragment shader" << std::endl;
 	}
 
-	//VkShaderModule colorTriangleVertShader;
-	//if (!load_shader_module("../VKEngine/Data/Shaders/Coloured_Triangle.vert.spv", &colorTriangleVertShader)) {
-	//	std::cout << "Falied to load vert shader for the color triangle " << std::endl;
-	//}
-	//else {
-	//	std::cout << "Loaded the color triangle vertex shader" << std::endl;
-	//}
-	//
-	//VkShaderModule redTriangleFragShader;
-	//if (!load_shader_module("../VKEngine/Data/Shaders/RedTriangle.frag.spv", &redTriangleFragShader)) {
-	//	std::cout << "Falied to load frag shader for the red triangle " << std::endl;
-	//}
-	//else {
-	//	std::cout << "Loaded the red triangle fragment shader" << std::endl;
-	//}
-	//
-	//VkShaderModule redTriangleVertShader;
-	//if (!load_shader_module("../VKEngine/Data/Shaders/RedTriangle.vert.spv", &redTriangleVertShader)) {
-	//	std::cout << "Falied to load vert shader for the red triangle " << std::endl;
-	//}
-	//else {
-	//	std::cout << "Loaded the red triangle vertex shader" << std::endl;
-	//}
-
 	VkShaderModule meshVertShader;
 	if (!load_shader_module(Utils::GetDataFilePath( "Shaders/tri_mesh.vert.spv").c_str(), &meshVertShader))
 	{
@@ -588,13 +561,6 @@ void VulkanEngine::init_pipelines()
 	else {
 		std::cout << "Successfully loaded the tri mesh vert shader" << std::endl;
 	}
-
-
-	//build the pipeline layout that controls the inputs/outputs of the shader
-	//we are not using descriptor sets or other systems yet, so no need to use anything other than empty default
-	//sVkPipelineLayoutCreateInfo pipeline_layout_info = vkinit::pipeline_layout_create_info();
-	//sVK_CHECK(vkCreatePipelineLayout(_Device, &pipeline_layout_info, nullptr, &_trianglePipelineLayout));
-
 
 	VkPipelineLayoutCreateInfo mesh_pipeline_layout_info = vkinit::pipeline_layout_create_info();
 
@@ -614,10 +580,6 @@ void VulkanEngine::init_pipelines()
 
 
 	PipelineBuilder pipelineBuilder;
-	//pipelineBuilder._shaderStages.push_back(
-	//	vkinit::pipeline_shader_stage_create_info(VK_SHADER_STAGE_VERTEX_BIT, colorTriangleVertShader));
-	//pipelineBuilder._shaderStages.push_back(
-	//	vkinit::pipeline_shader_stage_create_info(VK_SHADER_STAGE_FRAGMENT_BIT, colorTriangleFragShader));
 
 	//vertex input controls how to read vertices, we aren't using it yet
 	pipelineBuilder._vertexInputInfo = vkinit::vertex_input_state_create_info();
@@ -639,24 +601,9 @@ void VulkanEngine::init_pipelines()
 
 	pipelineBuilder._rasterizer = vkinit::rasterization_state_create_info(VK_POLYGON_MODE_FILL);
 
-	pipelineBuilder._multisample = vkinit::multisample_state_create_info();
+	pipelineBuilder._multisample = vkinit::multisampling_state_create_info();
 
 	pipelineBuilder._colorBlendAttachment = vkinit::color_blend_attachment_state();
-
-	//pipelineBuilder._pipelineLayout = _trianglePipelineLayout;
-
-	//_colorTrianglePipeline = pipelineBuilder.build_pipeline(_Device, _renderPass);
-	//
-	////build the other pipeline
-	//pipelineBuilder._shaderStages.clear();
-	//
-	//pipelineBuilder._shaderStages.push_back(
-	//	vkinit::pipeline_shader_stage_create_info(VK_SHADER_STAGE_VERTEX_BIT, redTriangleVertShader));
-	//pipelineBuilder._shaderStages.push_back(
-	//	vkinit::pipeline_shader_stage_create_info(VK_SHADER_STAGE_FRAGMENT_BIT, redTriangleFragShader));
-	//
-	//_redTrianglePipeline = pipelineBuilder.build_pipeline(_Device, _renderPass);
-
 
 
 	VertexInputDescription vertexDescription = Vertex::get_vertex_description();
@@ -685,19 +632,13 @@ void VulkanEngine::init_pipelines()
 
 	//We can destroy shader modules and still use the pipeline
 	vkDestroyShaderModule(_Device, meshVertShader, nullptr);
-	//vkDestroyShaderModule(_Device, redTriangleFragShader, nullptr);
-	//vkDestroyShaderModule(_Device, redTriangleVertShader, nullptr);
 	vkDestroyShaderModule(_Device, colorTriangleFragShader, nullptr);
-	//vkDestroyShaderModule(_Device, colorTriangleVertShader, nullptr);
 
 	_mainDeletionQueue.push_function([=]() {
 		//Destroy the pipelines
 		vkDestroyPipeline(_Device, _meshPipeline, nullptr);
-		//vkDestroyPipeline(_Device, _colorTrianglePipeline, nullptr);
-		//vkDestroyPipeline(_Device, _redTrianglePipeline, nullptr);
 
 		//destroy the pipeline layout
-		//vkDestroyPipelineLayout(_Device, _trianglePipelineLayout, nullptr);
 		vkDestroyPipelineLayout(_Device, _meshPipelineLayout, nullptr);
 	});
 }
